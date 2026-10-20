@@ -1,0 +1,5 @@
+node_modules/
+.env
+*.py
+package*
+modbot-logo.*
