@@ -125,7 +125,7 @@ document.getElementById("f").onchange=draw;draw();
 document.getElementById("sets").innerHTML=sets.map(function(s,i){return '<div class="set"><div><b>'+s[0]+'</b><p>'+s[1]+'</p></div><input type="checkbox" class="sw" aria-label="'+s[0]+'"'+(s[2]?" checked":"")+'></div>'}).join("");
 document.getElementById("act").onclick=function(){var v=document.getElementById("tok").value.trim(),s=document.getElementById("st");if(v.length<8){s.className="pill p-bad";s.textContent="Token looks too short"}else{s.className="pill p-ok";s.textContent="Activated (demo)"}};
 function route(){var h=(location.hash||"#overview").slice(1);if(!document.getElementById("v-"+h))h="overview";document.querySelectorAll(".view").forEach(function(v){v.classList.toggle("on",v.id==="v-"+h)});document.querySelectorAll("nav a").forEach(function(a){if(a.dataset.v===h)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")})}
-var API="https://YOUR-SERVICE.onrender.com";
+var API="https://modbot-backend.onrender.com";
 function sget(){try{return localStorage.getItem("modbot_session")}catch(e){return null}}
 function sset(v){try{if(v)localStorage.setItem("modbot_session",v);else localStorage.removeItem("modbot_session")}catch(e){}}
 var m=location.hash.match(/session=([^&]+)/);
