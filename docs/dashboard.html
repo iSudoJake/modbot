@@ -56,6 +56,9 @@ select,input[type=text]{font:inherit;color:var(--ink);background:var(--bg);borde
 .sw:checked{background:var(--accent)}.sw:checked::after{transform:translateX(1.2rem)}
 #gate{display:none;grid-column:1/-1;place-items:center;min-height:100vh;padding:1rem}
 body.out aside,body.out main{display:none}body.out #gate{display:grid}
+.empty{color:var(--muted)}.nomsg{display:none}
+body.nosrv .nomsg{display:block}
+body.nosrv #v-overview .stats,body.nosrv #v-overview .grid2,body.nosrv #v-log .card{display:none}
 .view{display:none}.view.on{display:block}
 @media (max-width:860px){
  body{grid-template-columns:1fr}
@@ -72,21 +75,18 @@ body.out aside,body.out main{display:none}body.out #gate{display:grid}
   <nav aria-label="Dashboard">
     <a href="#overview" data-v="overview">Overview</a>
     <a href="#log" data-v="log">Moderation log</a>
-    <a href="#settings" data-v="settings">Token and settings</a>
+    <a href="#servers" data-v="servers">Servers</a>
   </nav>
+  <div><label for="srv" style="font-size:.8rem;color:var(--muted)">Server</label><select id="srv" style="width:100%"></select></div>
   <div class="who">Signed in as<br><b id="uname" style="color:var(--ink)">…</b><br><a href="#" id="lo" style="color:var(--muted)">Log out</a></div>
 </aside>
 <main>
-  <div class="demo">Demo data. This is a front-end prototype with no live Yapper connection yet.</div>
+  <div class="demo" id="err" hidden>Couldn’t load data. The server may be waking up, so try again in a minute.</div>
 
   <section class="view" id="v-overview">
-    <h1>Overview</h1><p class="sub">The last 7 days across your server.</p>
-    <div class="stats">
-      <div class="stat"><b>128</b><span>Actions taken</span></div>
-      <div class="stat"><b>94</b><span>Messages removed</span></div>
-      <div class="stat"><b>21</b><span>Timeouts</span></div>
-      <div class="stat"><b>13</b><span>Bans</span></div>
-    </div>
+    <h1>Overview</h1><p class="sub">The last 7 days on your server.</p>
+    <p class="nomsg empty">No servers yet. Open the Servers tab to see how to activate ModBot.</p>
+    <div class="stats" id="stats"></div>
     <div class="grid2">
       <div class="card"><h2>Actions per day</h2><div class="bars" id="bars"></div></div>
       <div class="card"><h2>Latest activity</h2><ul class="feed" id="feed"></ul></div>
@@ -94,47 +94,80 @@ body.out aside,body.out main{display:none}body.out #gate{display:grid}
   </section>
 
   <section class="view" id="v-log">
-    <h1>Moderation log</h1><p class="sub">Every action ModBot or your mods took.</p>
+    <h1>Moderation log</h1><p class="sub">The 100 most recent actions.</p>
+    <p class="nomsg empty">No servers yet.</p>
     <div class="card">
-      <div class="row" style="margin-bottom:1rem"><label for="f">Filter</label>
-        <select id="f"><option value="">All actions</option><option>Removed</option><option>Timeout</option><option>Ban</option></select></div>
+      <div class="row" style="margin-bottom:1rem"><label for="f">Filter</label><select id="f"></select></div>
       <div class="tablewrap"><table><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Reason</th><th>By</th></tr></thead><tbody id="rows"></tbody></table></div>
     </div>
   </section>
 
-  <section class="view" id="v-settings">
-    <h1>Token and settings</h1><p class="sub">Activate ModBot and choose how it behaves.</p>
-    <div class="card" style="margin-bottom:1rem">
-      <h2>Server token</h2>
-      <div class="row"><input type="text" id="tok" placeholder="Paste your token" aria-label="Server token" autocomplete="off"><button class="btn" id="act">Activate</button><span id="st" class="pill p-warn">Not activated</span></div>
-    </div>
-    <div class="card"><h2>Behavior</h2><div id="sets"></div>
-      <p style="color:var(--muted);font-size:.85rem;margin:.9rem 0 0">These options are placeholders. Changes here are not saved yet.</p></div>
+  <section class="view" id="v-servers">
+    <h1>Servers</h1><p class="sub">Servers where you activated ModBot.</p>
+    <div class="card"><ul class="feed" id="slist"></ul>
+      <p class="empty" id="snone" hidden style="margin:0">None yet. Add ModBot to your Yapin’ server and run <code>/token</code> with your token. Your server shows up here after that.</p></div>
   </section>
 </main>
+<script src="config.js"></script>
 <script>
-var days=[["Mon",14],["Tue",22],["Wed",17],["Thu",31],["Fri",12],["Sat",19],["Sun",13]];
-var log=[["4:13 PM","kz_9","Removed","Spam link","ModBot"],["3:48 PM","raid_boy","Ban","Raid messages","Mara"],["2:05 PM","tilted_tom","Timeout","Harassment","ModBot"],["12:30 PM","freegifts","Removed","Scam link","ModBot"],["Yesterday","loud_larry","Timeout","Mass caps","Jun"],["Yesterday","bot_7731","Ban","Spam accounts","ModBot"],["Yesterday","n00b","Removed","Rule 2","Mara"]];
-var cls={Removed:"p-warn",Timeout:"p-warn",Ban:"p-bad"};
-var sets=[["Remove spam and scam links","Deletes messages with known scam or spam links.",1],["Log all actions","Keeps a record of every moderation action.",1],["Notify users when actioned","Sends the user a short message explaining why.",0],["Mods can use ModBot commands","Lets members with the mod role run commands.",1]];
-var max=Math.max.apply(null,days.map(function(d){return d[1]}));
-document.getElementById("bars").innerHTML=days.map(function(d){return '<div data-d="'+d[0]+'" style="height:'+Math.round(d[1]/max*100)+'%" title="'+d[1]+' actions"></div>'}).join("");
-document.getElementById("feed").innerHTML=log.slice(0,5).map(function(l){return '<li><span><b>'+l[1]+'</b> – '+l[3]+'</span><span class="pill '+cls[l[2]]+'">'+l[2]+'</span></li>'}).join("");
-function draw(){var f=document.getElementById("f").value;document.getElementById("rows").innerHTML=log.filter(function(l){return !f||l[2]===f}).map(function(l){return '<tr><td>'+l[0]+'</td><td>'+l[1]+'</td><td><span class="pill '+cls[l[2]]+'">'+l[2]+'</span></td><td>'+l[3]+'</td><td>'+l[4]+'</td></tr>'}).join("")}
-document.getElementById("f").onchange=draw;draw();
-document.getElementById("sets").innerHTML=sets.map(function(s,i){return '<div class="set"><div><b>'+s[0]+'</b><p>'+s[1]+'</p></div><input type="checkbox" class="sw" aria-label="'+s[0]+'"'+(s[2]?" checked":"")+'></div>'}).join("");
-document.getElementById("act").onclick=function(){var v=document.getElementById("tok").value.trim(),s=document.getElementById("st");if(v.length<8){s.className="pill p-bad";s.textContent="Token looks too short"}else{s.className="pill p-ok";s.textContent="Activated (demo)"}};
-function route(){var h=(location.hash||"#overview").slice(1);if(!document.getElementById("v-"+h))h="overview";document.querySelectorAll(".view").forEach(function(v){v.classList.toggle("on",v.id==="v-"+h)});document.querySelectorAll("nav a").forEach(function(a){if(a.dataset.v===h)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")})}
-var API="https://modbot-backend.onrender.com";
+var API=window.MODBOT_API||"",cur=null;
 function sget(){try{return localStorage.getItem("modbot_session")}catch(e){return null}}
 function sset(v){try{if(v)localStorage.setItem("modbot_session",v);else localStorage.removeItem("modbot_session")}catch(e){}}
 var m=location.hash.match(/session=([^&]+)/);
 if(m){sset(decodeURIComponent(m[1]));history.replaceState(null,"",location.pathname+"#overview")}
+var tk=sget();
 document.getElementById("login").href=API+"/login";
 document.getElementById("lo").onclick=function(e){e.preventDefault();sset(null);location.hash="";location.reload()};
-var tk=sget();
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function clear(n){while(n.firstChild)n.removeChild(n.firstChild)}
+function api(p){return fetch(API+p,{headers:{Authorization:"Bearer "+tk}}).then(function(r){if(r.status===401){sset(null);location.reload();throw new Error("auth")}if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})}
+function fail(){document.getElementById("err").hidden=false}
+function pill(a){var s=el("span","pill "+(/ban|kick/i.test(a)?"p-bad":"p-warn"),a);s.style.textTransform="capitalize";return s}
+function when(t){return new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}
+function opt(v,t){var o=el("option",null,t);o.value=v;return o}
+function route(){var h=(location.hash||"#overview").slice(1);if(!document.getElementById("v-"+h))h="overview";document.querySelectorAll(".view").forEach(function(v){v.classList.toggle("on",v.id==="v-"+h)});document.querySelectorAll("nav a").forEach(function(a){if(a.dataset.v===h)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")})}
+function drawOverview(o){
+  var st=document.getElementById("stats");clear(st);
+  function card(n,l){var d=el("div","stat");d.appendChild(el("b",null,String(n)));d.appendChild(el("span",null,l));st.appendChild(d)}
+  card(o.total,"Actions this week");
+  o.by_action.slice(0,3).forEach(function(a){card(a.n,a.action.charAt(0).toUpperCase()+a.action.slice(1))});
+  var map={},max=1,bars=document.getElementById("bars");clear(bars);
+  o.per_day.forEach(function(d){map[d.day]=d.n});
+  for(var i=6;i>=0;i--){var dt=new Date(Date.now()-i*864e5),n=map[dt.toISOString().slice(0,10)]||0;if(n>max)max=n;
+    var b=el("div");b.dataset.d=dt.toLocaleDateString([],{weekday:"short"});b.dataset.n=n;bars.appendChild(b)}
+  Array.prototype.forEach.call(bars.children,function(b){var n=+b.dataset.n;b.style.height=(n?Math.max(4,Math.round(n/max*100)):0)+"%";b.title=n+" actions"});
+  var feed=document.getElementById("feed");clear(feed);
+  if(!o.latest.length)feed.appendChild(el("li","empty","Nothing logged yet."));
+  o.latest.forEach(function(l){var li=el("li"),s=el("span");s.appendChild(el("b",null,l.target_name||l.target_id||"Unknown"));s.appendChild(document.createTextNode(" – "+(l.reason||"No reason given")));li.appendChild(s);li.appendChild(pill(l.action));feed.appendChild(li)});
+  var f=document.getElementById("f"),keep=f.value;clear(f);f.appendChild(opt("","All actions"));o.kinds.forEach(function(k){f.appendChild(opt(k,k.charAt(0).toUpperCase()+k.slice(1)))});f.value=keep;
+}
+function loadLog(){
+  var f=document.getElementById("f").value;
+  api("/api/servers/"+encodeURIComponent(cur)+"/log"+(f?"?action="+encodeURIComponent(f):"")).then(function(rows){
+    var tb=document.getElementById("rows");clear(tb);
+    if(!rows.length){var tr=el("tr"),td=el("td","empty","No actions logged yet.");td.colSpan=5;tr.appendChild(td);tb.appendChild(tr)}
+    rows.forEach(function(r){var tr=el("tr");tr.appendChild(el("td",null,when(r.created_at)));tr.appendChild(el("td",null,r.target_name||r.target_id||"Unknown"));var t=el("td");t.appendChild(pill(r.action));tr.appendChild(t);tr.appendChild(el("td",null,r.reason||"–"));tr.appendChild(el("td",null,r.by_name||r.by_id||"–"));tb.appendChild(tr)});
+  }).catch(fail);
+}
+function loadData(){
+  api("/api/servers/"+encodeURIComponent(cur)+"/overview").then(function(o){drawOverview(o);loadLog()}).catch(fail);
+}
+function loadServers(){
+  api("/api/servers").then(function(list){
+    var sel=document.getElementById("srv"),sv=document.getElementById("slist");clear(sel);clear(sv);
+    list.forEach(function(s){sel.appendChild(opt(s.id,s.name||s.id));
+      var li=el("li");li.appendChild(el("span",null,s.name||s.id));li.appendChild(el("span","pill p-ok","Active since "+when(s.activated_at)));sv.appendChild(li)});
+    document.getElementById("snone").hidden=list.length>0;
+    document.body.classList.toggle("nosrv",!list.length);
+    sel.onchange=function(){cur=sel.value;loadData()};
+    document.getElementById("f").onchange=function(){if(cur)loadLog()};
+    if(list.length){cur=list[0].id;loadData()}
+  }).catch(fail);
+}
 if(!tk){document.body.classList.add("out")}
-else fetch(API+"/me",{headers:{Authorization:"Bearer "+tk}}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(u){document.getElementById("uname").textContent=u.username}).catch(function(){sset(null);document.body.classList.add("out")});
+else{
+  api("/me").then(function(u){document.getElementById("uname").textContent=u.display_name||u.username;loadServers()}).catch(function(){});
+}
 window.addEventListener("hashchange",route);route();
 </script>
 </body>
