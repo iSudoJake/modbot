@@ -6,6 +6,13 @@ import 'dotenv/config';
 // ───────────────────────── CONFIG (from .env) ─────────────────────────
 const list = (v) => (v || '').split(',').map((s) => s.trim()).filter(Boolean);
 
+import http from 'node:http';
+
+http.createServer((req, res) => {
+  res.writeHead(200);
+  res.end('Bot is running');
+}).listen(process.env.PORT || 3000);
+
 // The bot's own login token (Settings -> Developer in Yapper).
 const BOT_TOKEN = process.env.YAPPER_BOT_TOKEN;
 if (!BOT_TOKEN || BOT_TOKEN.includes('PASTE')) {
